@@ -1,6 +1,7 @@
 import os
 import numpy as np
 import tensorflow as tf
+from tensorflow.keras import layers
 from tensorflow.keras.applications import MobileNetV2
 from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
 
@@ -130,3 +131,211 @@ if __name__ == "__main__":
     sample_feat = extract_features(X_test_raw[0])
     print("Single sample:", sample_feat.shape)
     assert np.allclose(sample_feat[0], data["X_test"][0], atol=1e-4)
+
+
+
+
+# MEMBER 5
+
+import matplotlib.pyplot as plt
+
+
+
+def build_builtin_model(input_dim, num_classes=10):
+
+    model = tf.keras.Sequential([
+
+        layers.Input(shape=(input_dim,)),
+
+        layers.Dense(256, activation='relu'),
+
+        layers.Dropout(0.3),
+
+        layers.Dense(128, activation='relu'),
+
+        layers.Dropout(0.2),
+
+        layers.Dense(num_classes, activation='softmax')
+    ])
+
+    model.compile(
+        optimizer=tf.keras.optimizers.Adam(
+            learning_rate=0.001
+        ),
+        loss='sparse_categorical_crossentropy',
+        metrics=['accuracy']
+    )
+
+    return model
+
+
+def train_builtin_model(
+    model,
+    X_train,
+    y_train,
+    X_val,
+    y_val,
+    epochs=30,
+    batch_size=128
+):
+
+    early_stop = tf.keras.callbacks.EarlyStopping(
+        monitor='val_loss',
+        patience=5,
+        restore_best_weights=True
+    )
+
+    history = model.fit(
+        X_train,
+        y_train,
+        validation_data=(X_val, y_val),
+        epochs=epochs,
+        batch_size=batch_size,
+        callbacks=[early_stop],
+        verbose=1
+    )
+
+    return history
+
+
+def plot_results(history):
+
+    plt.figure(figsize=(8, 5))
+
+    plt.plot(
+        history.history['loss'],
+        label='Training Loss'
+    )
+
+    plt.plot(
+        history.history['val_loss'],
+        label='Validation Loss'
+    )
+
+    plt.title('Training vs Validation Loss')
+    plt.xlabel('Epoch')
+    plt.ylabel('Loss')
+    plt.legend()
+    plt.grid(True)
+
+    plt.tight_layout()
+    plt.savefig('builtin_loss.png')
+    plt.show()
+
+    plt.figure(figsize=(8, 5))
+
+    plt.plot(
+        history.history['accuracy'],
+        label='Training Accuracy'
+    )
+
+    plt.plot(
+        history.history['val_accuracy'],
+        label='Validation Accuracy'
+    )
+
+    plt.title('Training vs Validation Accuracy')
+    plt.xlabel('Epoch')
+    plt.ylabel('Accuracy')
+    plt.legend()
+    plt.grid(True)
+
+    plt.tight_layout()
+    plt.savefig('builtin_accuracy.png')
+    plt.show()
+
+
+if __name__ == "__main__":
+
+    print("\n========== LOADING FEATURES ==========")
+
+    data = load_or_extract_features()
+
+    X_train = data["X_train"]
+    y_train = data["y_train"]
+
+    X_val = data["X_val"]
+    y_val = data["y_val"]
+
+    X_test = data["X_test"]
+    y_test = data["y_test"]
+
+    mean = data["mean"]
+    std = data["std"]
+
+    X_train = normalize_features(X_train, mean, std)
+    X_val = normalize_features(X_val, mean, std)
+    X_test = normalize_features(X_test, mean, std)
+
+    print("Training Features:", X_train.shape)
+    print("Validation Features:", X_val.shape)
+    print("Testing Features:", X_test.shape)
+
+    input_dim = X_train.shape[1]
+
+    print("\nInput Dimension:", input_dim)
+
+    print("\n========== BUILDING MODEL ==========")
+
+    model = build_builtin_model(input_dim)
+
+    model.summary()
+
+    print("\n========== TRAINING MODEL ==========")
+
+    history = train_builtin_model(
+        model,
+        X_train,
+        y_train,
+        X_val,
+        y_val,
+        epochs=30,
+        batch_size=128
+    )
+
+    print("\n========== PLOTTING RESULTS ==========")
+
+    plot_results(history)
+
+    print("\n========== TEST EVALUATION ==========")
+
+    test_loss, test_accuracy = model.evaluate(
+        X_test,
+        y_test,
+        verbose=1
+    )
+
+    print("Test Loss:", test_loss)
+    print("Test Accuracy:", test_accuracy)
+
+    print("\n========== GENERATING PREDICTIONS ==========")
+
+    predictions = model.predict(X_test)
+
+    y_pred = np.argmax(predictions, axis=1)
+
+    print("Predictions Shape:", y_pred.shape)
+
+    np.savez_compressed(
+        "builtin_model_results.npz",
+
+        y_test=y_test,
+        y_pred=y_pred,
+
+        test_loss=test_loss,
+        test_accuracy=test_accuracy,
+
+        train_loss=np.array(history.history['loss']),
+        val_loss=np.array(history.history['val_loss']),
+
+        train_accuracy=np.array(history.history['accuracy']),
+        val_accuracy=np.array(history.history['val_accuracy'])
+    )
+
+    model.save("builtin_fashion_model.keras")
+
+    print("\n========== COMPLETED ==========")
+    print("Results saved successfully!")
+    print("Model saved successfully!")
+
+    
