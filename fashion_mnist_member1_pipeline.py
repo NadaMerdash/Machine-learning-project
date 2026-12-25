@@ -262,3 +262,214 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
+    
+    
+    
+    
+#==============================
+#MEMBER 4
+#==============================
+
+# 1. Convert Labels to Class Indices
+
+
+def to_class_indices(y):
+    y = np.asarray(y)
+
+    if y.ndim == 2:
+        return np.argmax(y, axis=1)
+
+    return y.astype(int).reshape(-1)
+
+
+# 2. Accuracy
+
+
+def accuracy_from_labels(y_true, y_pred):
+    y_true = to_class_indices(y_true)
+    y_pred = to_class_indices(y_pred)
+
+    if len(y_true) == 0:
+        return 0.0
+
+    return np.mean(y_true == y_pred)
+
+
+# 3. Confusion Matrix
+
+
+def confusion_matrix(y_true, y_pred, num_classes=10):
+
+    y_true = to_class_indices(y_true)
+    y_pred = to_class_indices(y_pred)
+
+    if len(y_true) != len(y_pred):
+        raise ValueError("y_true and y_pred must have the same length")
+
+    if np.any((y_true < 0) | (y_true >= num_classes)):
+        raise ValueError("Invalid class index in y_true")
+
+    if np.any((y_pred < 0) | (y_pred >= num_classes)):
+        raise ValueError("Invalid class index in y_pred")
+
+    matrix = np.zeros((num_classes, num_classes), dtype=int)
+
+    np.add.at(matrix, (y_true, y_pred), 1)
+
+    return matrix
+
+
+
+# 4. Precision, Recall and F1-Score
+
+
+def precision_recall_f1(y_true, y_pred, num_classes=10):
+
+    matrix = confusion_matrix(y_true, y_pred, num_classes)
+
+    true_positive = np.diag(matrix)
+
+    false_positive = np.sum(matrix, axis=0) - true_positive
+
+    false_negative = np.sum(matrix, axis=1) - true_positive
+
+    precision = np.divide(
+        true_positive,
+        true_positive + false_positive,
+        out=np.zeros(num_classes, dtype=float),
+        where=(true_positive + false_positive) != 0
+    )
+
+    recall = np.divide(
+        true_positive,
+        true_positive + false_negative,
+        out=np.zeros(num_classes, dtype=float),
+        where=(true_positive + false_negative) != 0
+    )
+
+    f1 = np.divide(
+        2 * precision * recall,
+        precision + recall,
+        out=np.zeros(num_classes, dtype=float),
+        where=(precision + recall) != 0
+    )
+
+    return {
+        "confusion_matrix": matrix,
+        "precision_per_class": precision,
+        "recall_per_class": recall,
+        "f1_per_class": f1,
+        "macro_precision": np.mean(precision),
+        "macro_recall": np.mean(recall),
+        "macro_f1": np.mean(f1)
+    }
+
+# 5. Evaluate Predictions
+
+
+def evaluate_predictions(y_true, y_pred, num_classes=10):
+
+    metrics = precision_recall_f1(
+        y_true,
+        y_pred,
+        num_classes
+    )
+
+    metrics["accuracy"] = accuracy_from_labels(
+        y_true,
+        y_pred
+    )
+
+    return metrics
+
+
+# 6. Load Trained Model
+
+
+def load_trained_model(NeuralNetwork, weights_path="scratch_model_weights.npz"):
+
+    with np.load(weights_path, allow_pickle=True) as data:
+
+        layer_sizes = data["layer_sizes"].astype(int).tolist()
+
+        activation = data["activation"].item()
+
+        mean = data["mean"].astype(np.float32)
+
+        std = data["std"].astype(np.float32)
+
+        model = NeuralNetwork(
+            layer_sizes,
+            activation=activation,
+            seed=0
+        )
+
+        for i in range(len(model.weights)):
+
+            model.weights[i] = data[f"W{i}"].copy()
+
+            model.biases[i] = data[f"b{i}"].copy()
+
+    return model, mean, std
+
+
+
+def predict(test_sample, model, extract_features, mean, std, class_names, actual_class=None):
+    features = extract_features(test_sample)
+    features = np.asarray(features, dtype=np.float32)
+
+    if features.ndim == 1:
+        features = features.reshape(1, -1)
+
+    features = ((features - mean) / std).astype(np.float32)
+
+    probabilities = model.forward(features)
+
+    predicted_index = int(np.argmax(probabilities[0]))
+    predicted_class = class_names[predicted_index]
+    probability = float(probabilities[0, predicted_index])
+
+    print("Predicted Class:", predicted_class)
+    print(f"Probability: {probability * 100:.2f}%")
+
+    if actual_class is not None:
+        print("Actual Class:", actual_class)
+
+    return predicted_index, predicted_class, probabilities
+    
+    
+    
+    
+    
+# 1. Load the trained model
+model, mean, std = load_trained_model(NeuralNetwork)
+
+# 2. Load test data
+_, _, _, _, X_test, y_test, CLASS_NAMES = load_fashion_mnist()
+
+# 3. Test prediction on one image
+predict(
+    X_test[3], model, extract_features,
+    mean, std, CLASS_NAMES,
+    actual_class=CLASS_NAMES[int(y_test[3])]
+)
+
+# 4. Evaluate the whole test set
+X_test_features = extract_features(X_test)
+X_test_features = ((X_test_features - mean) / std).astype(np.float32)
+
+probabilities = model.forward(X_test_features)
+y_pred = np.argmax(probabilities, axis=1)
+
+metrics = evaluate_predictions(y_test, y_pred, len(CLASS_NAMES))
+
+
+print("\nEvaluation Results:")
+print("Accuracy:", metrics["accuracy"])
+print("Macro Precision:", metrics["macro_precision"])
+print("Macro Recall:", metrics["macro_recall"])
+print("Macro F1:", metrics["macro_f1"])
+
+
+
